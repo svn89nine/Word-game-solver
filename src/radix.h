@@ -17,6 +17,12 @@ public:
 
     std::size_t wordCount() const { return word_count_; }
     std::size_t nodeCount() const { return nodes_.size(); }
+        std::size_t memoryBytes() const {
+        std::size_t b = nodes_.size() * sizeof(Node);
+        for (const auto& n : nodes_)
+            if (n.label.size() > 15) b += n.label.size();  // long labels live on the heap
+        return b;
+    }
 
 private:
     struct Node {

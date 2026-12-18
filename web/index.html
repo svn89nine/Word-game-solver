@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Game Solver</title>
+<style>
+:root{--bg:#0f1220;--panel:#181c30;--panel2:#20253f;--text:#e8eaf6;--muted:#8b91b5;--accent:#6c8cff;--gold:#ffd166;--err:#f87171}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{padding:20px 28px;border-bottom:1px solid #262b4a}
+h1{margin:0;font-size:22px}
+h2{margin:0 0 12px;font-size:16px}
+header p{margin:4px 0 0;color:var(--muted);font-size:14px}
+main{display:grid;grid-template-columns:minmax(320px,460px) 1fr;gap:20px;padding:20px 28px;max-width:1200px;margin:0 auto}
+@media(max-width:850px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border-radius:14px;padding:18px}
+.wide{grid-column:1/-1}
+.controls{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.controls label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+select{background:var(--panel2);color:var(--text);border:1px solid #2e3558;border-radius:8px;padding:7px 9px;font-size:14px}
+#grid{display:grid;gap:8px;max-width:420px;margin:0 auto}
+.tile{position:relative;aspect-ratio:1;background:var(--panel2);border-radius:12px;transition:all .15s}
+.tile input{width:100%;height:100%;background:transparent;border:0;color:var(--text);font-size:clamp(22px,5vw,36px);font-weight:700;text-align:center;text-transform:uppercase;outline:none;border-radius:12px;caret-color:var(--accent)}
+.tile input:focus{box-shadow:inset 0 0 0 2px var(--accent)}
+.tile.on{background:var(--accent);box-shadow:0 0 18px rgba(108,140,255,.6);transform:scale(1.06)}
+.tile.on input{color:#fff}
+.ord{position:absolute;top:4px;left:8px;font-size:12px;color:#fff;opacity:.9;pointer-events:none}
+#current{height:34px;margin:12px 0 4px;text-align:center;font-size:24px;font-weight:700;letter-spacing:3px;color:var(--gold);text-transform:uppercase}
+.buttons{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+button{background:var(--panel2);color:var(--text);border:1px solid #2e3558;border-radius:8px;padding:9px 16px;font-size:14px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+#status{margin-top:12px;text-align:center;font-size:14px;color:var(--muted);min-height:20px}
+#status b{color:var(--text)}
+.err{color:var(--err)}
+.muted{color:var(--muted)}
+.words{display:flex;flex-wrap:wrap;gap:6px;max-height:430px;overflow:auto}
+.chip{padding:5px 10px;border-radius:999px;font-size:14px}
+.chip.active{background:var(--gold);color:#222;border-color:var(--gold)}
+.row{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.row h2{margin:0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 6px;text-align:left;border-bottom:1px solid #262b4a}
+th{color:var(--muted);font-weight:500;font-size:12px}
+.bar{background:var(--panel2);border-radius:6px;height:10px;min-width:120px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:6px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 0 30px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Word Game Solver</h1>
+  <p>A Boggle-style solver built on a trie and a radix tree, both written from scratch in C++.</p>
+</header>
+<main>
+  <section class="panel">
+    <div class="controls">
+      <label>Board
+        <select id="size">
+          <option value="3">3 x 3</option>
+          <option value="4" selected>4 x 4</option>
+          <option value="5">5 x 5</option>
+          <option value="6">6 x 6</option>
+        </select>
+      </label>
+      <label>Algorithm
+        <select id="algo">
+          <option value="trie">Trie (pruned)</option>
+          <option value="radix">Radix tree (pruned)</option>
+          <option value="perword">Baseline: search each word</option>
+          <option value="unpruned">Baseline: unpruned DFS (up to 4 x 4)</option>
+        </select>
+      </label>
+    </div>
+    <div id="grid"></div>
+    <div id="current"></div>
+    <div class="buttons">
+      <button id="rand">Randomize</button>
+      <button id="solve" class="primary">Solve</button>
+      <button id="play">Play all</button>
+    </div>
+    <div id="status"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Words found <span id="score" class="muted"></span></h2>
+    <div id="words" class="words"></div>
+  </section>
+
+  <section class="panel wide">
+    <div class="row">
+      <h2>Benchmark on this board</h2>
+      <button id="cmp">Compare all algorithms</button>
+    </div>
+    <div id="bench"><p class="muted">Press the button to time all four approaches on the current board.</p></div>
+  </section>
+</main>
+<footer id="info"></footer>
+
+<script>
+const POOL = "eeeeeeeeeeeeaaaaaaaaaiiiiiiiiioooooooonnnnnnrrrrrrttttttllllssssuuuuddddgggbbccmmppffhhvvwwyykjxqz";
+const LABEL = {
+  trie: "Trie (pruned)",
+  radix: "Radix tree (pruned)",
+  perword: "Baseline: search each word",
+  unpruned: "Baseline: unpruned DFS"
+};
+let size = 4, tiles = [], inputs = [], timers = [], solved = [], playing = false, playToken = 0;
+
+function $(id) { return document.getElementById(id); }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function pts(l) { return l < 3 ? 0 : l <= 4 ? 1 : l === 5 ? 2 : l === 6 ? 3 : l === 7 ? 5 : 11; }
+function fmtMs(ms) { return ms < 1 ? Math.round(ms * 1000) + " \u00b5s" : ms.toFixed(1) + " ms"; }
+function setStatus(html, isErr) { const s = $("status"); s.innerHTML = html; s.className = isErr ? "err" : ""; }
+
+function buildGrid() {
+  const g = $("grid");
+  g.innerHTML = "";
+  g.style.gridTemplateColumns = "repeat(" + size + ",1fr)";
+  tiles = []; inputs = [];
+  for (let i = 0; i < size * size; i++) {
+    const t = document.createElement("div");
+    t.className = "tile";
+    const inp = document.createElement("input");
+    inp.maxLength = 1; inp.autocomplete = "off"; inp.spellcheck = false;
+    const ord = document.createElement("span");
+    ord.className = "ord";
+    inp.addEventListener("input", () => {
+      inp.value = inp.value.replace(/[^a-zA-Z]/g, "").toLowerCase();
+      invalidate();
+      if (inp.value && i + 1 < inputs.length) inputs[i + 1].focus();
+    });
+    inp.addEventListener("focus", () => inp.select());
+    t.appendChild(inp); t.appendChild(ord);
+    g.appendChild(t);
+    tiles.push(t); inputs.push(inp);
+  }
+}
+
+function clearHighlight() {
+  timers.forEach(clearTimeout);
+  timers = [];
+  tiles.forEach(t => { t.classList.remove("on"); t.querySelector(".ord").textContent = ""; });
+  $("current").textContent = "";
+  document.querySelectorAll(".chip.active").forEach(c => c.classList.remove("active"));
+}
+
+function invalidate() {
+  stopPlay();
+  clearHighlight();
+  solved = [];
+  $("words").innerHTML = "";
+  $("score").textContent = "";
+  setStatus("");
+}
+
+function randomize() {
+  inputs.forEach(i => { i.value = POOL[Math.floor(Math.random() * POOL.length)]; });
+  invalidate();
+}
+
+function getLetters() {
+  const s = inputs.map(i => i.value).join("");
+  if (s.length !== size * size) { setStatus("Fill every tile, or press Randomize.", true); return null; }
+  return s;
+}
+
+function showPath(w, idx, animate) {
+  clearHighlight();
+  const chip = document.querySelector('.chip[data-i="' + idx + '"]');
+  if (chip) chip.classList.add("active");
+  $("current").textContent = w.w;
+  w.p.forEach((cell, k) => {
+    const id = setTimeout(() => {
+      tiles[cell].classList.add("on");
+      tiles[cell].querySelector(".ord").textContent = k + 1;
+    }, animate ? k * 140 : 0);
+    timers.push(id);
+  });
+}
+
+function renderWords(d) {
+  const box = $("words");
+  box.innerHTML = "";
+  let total = 0;
+  solved.forEach((w, i) => {
+    total += pts(w.w.length);
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.dataset.i = i;
+    b.textContent = w.w;
+    b.addEventListener("click", () => { stopPlay(); showPath(w, i, true); });
+    box.appendChild(b);
+  });
+  $("score").textContent = "(" + total + " points)";
+  setStatus("<b>" + d.count + "</b> words \u00b7 <b>" + d.explored.toLocaleString() +
+            "</b> paths explored \u00b7 <b>" + fmtMs(d.ms) + "</b> \u00b7 " + LABEL[d.algo]);
+}
+
+async function solve() {
+  const letters = getLetters();
+  if (!letters) return;
+  stopPlay();
+  clearHighlight();
+  setStatus("Solving...");
+  try {
+    const r = await fetch("/solve?size=" + size + "&letters=" + letters + "&algo=" + $("algo").value);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "request failed");
+    solved = d.words.slice().sort((a, b) => b.w.length - a.w.length || a.w.localeCompare(b.w));
+    renderWords(d);
+  } catch (e) {
+    setStatus(e.message, true);
+  }
+}
+
+function stopPlay() {
+  playToken++;
+  playing = false;
+  $("play").textContent = "Play all";
+}
+
+async function playAll() {
+  if (playing) { stopPlay(); return; }
+  if (!solved.length) { await solve(); if (!solved.length) return; }
+  const token = ++playToken;
+  playing = true;
+  $("play").textContent = "Stop";
+  for (let i = 0; i < solved.length; i++) {
+    if (token !== playToken) return;
+    showPath(solved[i], i, true);
+    await sleep(solved[i].p.length * 140 + 450);
+  }
+  if (token === playToken) stopPlay();
+}
+
+async function compare() {
+  const letters = getLetters();
+  if (!letters) return;
+  $("bench").innerHTML = '<p class="muted">Running all four algorithms...</p>';
+  try {
+    const r = await fetch("/compare?size=" + size + "&letters=" + letters);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "request failed");
+    renderBench(d.results);
+  } catch (e) {
+    $("bench").innerHTML = '<p class="err">' + e.message + "</p>";
+  }
+}
+
+function renderBench(rows) {
+  const ok = rows.filter(r => !r.skipped);
+  const maxMs = Math.max(0.001, ...ok.map(r => r.ms));
+  const trie = ok.find(r => r.algo === "trie");
+  let h = "<table><tr><th>Algorithm</th><th>Time</th><th>(log scale)</th><th>Paths explored</th><th>Words found</th></tr>";
+  for (const r of rows) {
+    if (r.skipped) {
+      h += "<tr><td>" + LABEL[r.algo] + '</td><td colspan="4" class="muted">skipped (too slow on boards this large)</td></tr>';
+      continue;
+    }
+    const w = Math.max(1, 100 * Math.log10(1 + r.ms * 1000) / Math.log10(1 + maxMs * 1000));
+    let slower = "";
+    if (trie && r.algo !== "trie" && trie.ms > 0) {
+      slower = ' <span class="muted">(' + Math.round(r.ms / trie.ms).toLocaleString() + "x the trie)</span>";
+    }
+    h += "<tr><td>" + LABEL[r.algo] + "</td><td>" + fmtMs(r.ms) + slower +
+         '</td><td><div class="bar"><i style="width:' + w + '%"></i></div></td><td>' +
+         r.explored.toLocaleString() + "</td><td>" + r.count + "</td></tr>";
+  }
+  h += '</table><p class="muted" style="font-size:12px">Paths explored = board cells entered during search. All algorithms must return the same words (verified by the test suite).</p>';
+  $("bench").innerHTML = h;
+}
+
+async function loadInfo() {
+  try {
+    const d = await (await fetch("/info")).json();
+    $("info").textContent = d.words.toLocaleString() + " dictionary words \u00b7 trie: " +
+      d.trie_nodes.toLocaleString() + " nodes (" + (d.trie_bytes / 1048576).toFixed(1) + " MB) \u00b7 radix tree: " +
+      d.radix_nodes.toLocaleString() + " nodes (" + (d.radix_bytes / 1048576).toFixed(1) + " MB)";
+  } catch (e) { /* footer is optional */ }
+}
+
+$("size").addEventListener("change", () => { size = +$("size").value; buildGrid(); randomize(); });
+$("rand").addEventListener("click", () => { randomize(); solve(); });
+$("solve").addEventListener("click", solve);
+$("play").addEventListener("click", playAll);
+$("cmp").addEventListener("click", compare);
+document.addEventListener("keydown", e => { if (e.key === "Enter") solve(); });
+
+buildGrid();
+randomize();
+loadInfo();
+solve();
+</script>
+</body>
+</html>

@@ -15,6 +15,13 @@ target_include_directories(wordcore PUBLIC src)
 add_executable(solve_cli src/solve_cli.cpp)
 target_link_libraries(solve_cli wordcore)
 
+add_executable(bench bench/bench.cpp)
+target_link_libraries(bench wordcore)
+
+find_package(Threads REQUIRED)
+add_executable(server server/server.cpp)
+target_link_libraries(server wordcore Threads::Threads)
+
 enable_testing()
 foreach(t test_trie test_solver test_radix test_agree)
   add_executable(${t} tests/${t}.cpp)

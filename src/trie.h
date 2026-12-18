@@ -19,6 +19,7 @@ public:
 
     std::size_t wordCount() const { return word_count_; }
     std::size_t nodeCount() const { return nodes_.size(); }
+    std::size_t memoryBytes() const { return nodes_.size() * sizeof(Node); }
 
     // Step-by-step traversal API; the Boggle solver will walk the trie
     // one letter at a time using these.
