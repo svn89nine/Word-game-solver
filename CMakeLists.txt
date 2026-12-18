@@ -8,10 +8,18 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 add_compile_options(-Wall -Wextra)
 
-add_library(wordcore src/trie.cpp)
+add_library(wordcore src/trie.cpp src/radix.cpp src/solver.cpp
+            src/dictionary.cpp src/baselines.cpp)
 target_include_directories(wordcore PUBLIC src)
 
+add_executable(solve_cli src/solve_cli.cpp)
+target_link_libraries(solve_cli wordcore)
+
 enable_testing()
-add_executable(test_trie tests/test_trie.cpp)
-target_link_libraries(test_trie wordcore)
-add_test(NAME test_trie COMMAND test_trie)
+foreach(t test_trie test_solver test_radix test_agree)
+  add_executable(${t} tests/${t}.cpp)
+  target_link_libraries(${t} wordcore)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+target_compile_definitions(test_agree PRIVATE
+  DICT_PATH="${CMAKE_SOURCE_DIR}/data/words.txt")
