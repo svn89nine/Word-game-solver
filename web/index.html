@@ -262,7 +262,8 @@ function renderBench(rows) {
     const w = Math.max(1, 100 * Math.log10(1 + r.ms * 1000) / Math.log10(1 + maxMs * 1000));
     let slower = "";
     if (trie && r.algo !== "trie" && trie.ms > 0) {
-      slower = ' <span class="muted">(' + Math.round(r.ms / trie.ms).toLocaleString() + "x the trie)</span>";
+        const ratio = r.ms / trie.ms;
+        slower = ' <span class="muted">(' + (ratio < 10 ? ratio.toFixed(1) : Math.round(ratio).toLocaleString()) + "x the trie)</span>";
     }
     h += "<tr><td>" + LABEL[r.algo] + "</td><td>" + fmtMs(r.ms) + slower +
          '</td><td><div class="bar"><i style="width:' + w + '%"></i></div></td><td>' +
